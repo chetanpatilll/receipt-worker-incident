@@ -1,0 +1,128 @@
+{
+  "title": "receipt-worker · incident alerts",
+  "uid": "receipt-worker-alerts",
+  "description": "Signals behind the alerts: restarts (alert 1), duplicate matches (alert 2), and the early warnings around them. The DLQ alert (3) is in CloudWatch.",
+  "tags": ["receipt-worker", "expenses", "alerts"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "",
+  "time": { "from": "2026-12-01T00:00:00.000Z", "to": "2026-12-05T00:00:00.000Z" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Alert 1 · container restarts (15m)",
+      "description": "Any value above 0 pages. Fired 2026-12-01T09:06Z, 13 minutes before the first wrong match.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum by (pod) (increase(kube_pod_container_status_restarts_total{deployment_environment=\"prod\", container=\"receipt-worker\"}[15m]))",
+          "legendFormat": "{{pod}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 0.5 } ] },
+          "custom": { "thresholdsStyle": { "mode": "line" } }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Pod memory (working set) vs the old 2 GiB limit",
+      "description": "OOMKilled pods hit 1.997 GiB. The new limit is 3 GiB.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "max by (pod) (container_memory_working_set_bytes{deployment_environment=\"prod\", container=\"receipt-worker\"})",
+          "legendFormat": "{{pod}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 2147483648 } ] },
+          "custom": { "thresholdsStyle": { "mode": "line" } }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Alert 2 · receipts matched more than once (30m)",
+      "description": "Should always be 0. Fired 2026-12-01T09:20Z, one minute after the first wrong match.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "count(sum by (receipt_id) (count_over_time({service_name=\"receipt-worker\", deployment_environment=\"prod\"} |= `msg=\"match saved\"` | logfmt [30m])) > 1)",
+          "queryType": "range",
+          "legendFormat": "receipts matched more than once"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 0.5 } ] },
+          "custom": { "thresholdsStyle": { "mode": "line" } }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "single" } }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Early warning · redeliveries (attempt > 1, 15m)",
+      "description": "0 before the release; 3 by 2026-12-01T09:10Z.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "sum(count_over_time({service_name=\"receipt-worker\", deployment_environment=\"prod\"} |= `msg=\"message received\"` | logfmt | attempt > 1 [15m]))",
+          "queryType": "range",
+          "legendFormat": "redeliveries"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "single" } }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Error lines by message (prod)",
+      "description": "The pg-pool errors here produced 27 false 'No match found'. OOM kills write no error line, which is why alert 1 uses restarts.",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "sum by (msg) (count_over_time({service_name=\"receipt-worker\", deployment_environment=\"prod\"} | logfmt | level=\"error\" [15m]))",
+          "queryType": "range",
+          "legendFormat": "{{msg}}"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    }
+  ]
+}
